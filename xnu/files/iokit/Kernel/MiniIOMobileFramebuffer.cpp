@@ -34,7 +34,7 @@
 
 extern "C" {
 #include <console/video_console.h>
-#include <sys/hackios_platform.h>
+#include "../../bsd/sys/hackios_platform.h"
 extern struct vc_info vinfo;            /* the boot framebuffer, as the text console knows it */
 extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
 }
