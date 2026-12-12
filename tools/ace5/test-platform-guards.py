@@ -69,7 +69,9 @@ def main() -> int:
                 extract_init(source, f"redwood_{driver}_init"), encoding="utf-8")
         (build / "camera-thread.inc").write_text(extract_init(
             root / "xnu/files/bsd/dev/redwood_camera.c", "camera_thread"), encoding="utf-8")
-        for test in ("platform", "wifi", "adsp", "camera", "camera-thread", "peripherals"):
+        (build / "giulia-buttons-init.inc").write_text(extract_init(
+            root / "xnu/files/bsd/dev/giulia_buttons.c", "giulia_buttons_init"), encoding="utf-8")
+        for test in ("platform", "wifi", "adsp", "camera", "camera-thread", "peripherals", "giulia-buttons"):
             exe = build / (test + (".exe" if sys.platform == "win32" else ""))
             command = args.cc + ["-std=c11", "-O1", "-UNDEBUG", "-Wall", "-Wextra",
                                 "-Wno-unused-function", "-Wno-unused-variable",

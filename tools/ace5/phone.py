@@ -188,6 +188,17 @@ def stop_running_kernel(log_dir, log):
                            'volume-up to restart.') from error
 
 
+def ace5_button_arguments(args):
+    if not (args.buttons or args.display_power):
+        return ''
+    if not args.kernel:
+        raise RuntimeError('--buttons and --display-power require an explicit --kernel')
+    if (args.wifi_probe or args.aop_channel_test or args.aop_cx_vote_test or args.rpmh_read_test or
+            args.crm_channel_test or args.crm_bandwidth_test or args.wlan_pdc_test or args.wifi_bringup_test):
+        raise RuntimeError('Run --buttons/--display-power separately from Wi-Fi and power diagnostics')
+    return (' ace5_buttons=1' if args.buttons else '') + (' ace5_display_power=1' if args.display_power else '')
+
+
 def ace5_driver_arguments(bootcpu, kernel, battery, cpu_khz):
     """Explicit experimental hardware paths; the normal launcher leaves them off."""
     if not battery and cpu_khz == 0:
@@ -684,6 +695,10 @@ run.add_argument('--fb-hz', type=int, default=0,
                  help='Display refresh cadence in Hz (1..240; 0 uses kernel default 60 Hz)')
 run.add_argument('--gpu-display', action='store_true',
                  help='Experimental A750 hardware scaling directly into the panel; requires --gpu-keep')
+run.add_argument('--buttons', action='store_true',
+                 help='Opt into Ace 5 SM8650 SPMI v7 observer-only power and volume buttons (ace5_buttons=1)')
+run.add_argument('--display-power', action='store_true',
+                 help='Opt into Ace 5 DSI0 DCS 0x28/0x29 display power control (ace5_display_power=1)')
 selftest = sub.add_parser('selftest')
 selftest.add_argument('--kernel', type=Path, help='Explicit locally built Mach-O kernel')
 sub.add_parser('screenshot')
@@ -775,6 +790,7 @@ try:
         fb('oem', 'ramdisk')
         print(fb('stage', image, timeout=600))
     elif args.command in ('run', 'selftest'):
+        button_args = ace5_button_arguments(args) if args.command == 'run' else ''
         ensure_loader(kernel=True)
         payload = ROOT / 'out/giulia-kernel/run-payload.bin'
         seconds = args.seconds if args.command == 'run' else 15
@@ -828,6 +844,7 @@ try:
             if not args.kernel:
                 raise RuntimeError('--touch requires an explicit locally built --kernel')
             commandline += ' ace5_touch=1'
+        commandline += button_args
         if args.command == 'run' and args.verbose:
             commandline += ' -v'
         if args.command == 'run' and args.gpu_direct:

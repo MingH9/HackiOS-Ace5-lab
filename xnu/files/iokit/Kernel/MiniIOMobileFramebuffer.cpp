@@ -34,12 +34,15 @@
 
 extern "C" {
 #include <console/video_console.h>
+#include <sys/hackios_platform.h>
 extern struct vc_info vinfo;            /* the boot framebuffer, as the text console knows it */
+extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
 }
 
 #include <IOKit/IOBufferMemoryDescriptor.h>
 
 #include "MiniIOSurface.h"
+#include "giulia_display_power.h"
 
 extern "C" void redwood_tl(const char * format, ...) __printflike(1, 2);
 
@@ -318,6 +321,12 @@ public:
 	unsigned        fHelpersBusy, fHelpersStarted;
 	uint32_t *      fHelperBlend[7];
 	void record(MiniIOSurface * s);
+	/* opt-in ace5_display_power=1 on giulia: DSI0 DCS 0x28/0x29 panel off/on */
+	bool            fGiuliaDisplayPowerEnabled;
+	bool            fDisplayPowerOff;
+	vm_offset_t     fGiuliaDsiRegs;
+	struct gdp_state fGiuliaDisplayPower;
+	IOReturn requestPowerChange(uint64_t requested);
 };
 
 OSDefineMetaClassAndStructors(IOMobileFramebuffer, IOService);
@@ -489,6 +498,14 @@ IOMobileFramebuffer::start(IOService * provider)
 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
 	/* for who draws with the GPU (userland/src/eagl.c): a frame need not be waited for before it is handed over */
 	setProperty("RedwoodWaitsForGPU", kOSBooleanTrue);
+	{
+		uint32_t dp = 0;
+		if (PE_parse_boot_argn("ace5_display_power", &dp, sizeof(dp)) && dp == 1 &&
+		    hackios_platform() == HACKIOS_PLATFORM_GIULIA) {
+			fGiuliaDisplayPowerEnabled = true;
+			IOLog("MiniIOMobileFramebuffer: Ace 5 DSI0 display power enabled (ace5_display_power=1)\n");
+		}
+	}
 	publishModes();
 	setName("disp0");
 	registerService();
@@ -1001,6 +1018,10 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 	IOLockWakeup(fSwapLock, &fSwapsWaiting, true);
 	IOLockUnlock(fSwapLock);
 	IOLockLock(fLock);
+	if (fDisplayPowerOff) {
+		IOLockUnlock(fLock);
+		return;
+	}
 	if (fLastFrame != 0) {
 		absolutetime_to_nanoseconds(began - fLastFrame, &nanos);
 		nanos /= NSEC_PER_MSEC;
@@ -1138,6 +1159,70 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 		fStatSince = 0;
 	}
 	IOLockUnlock(fLock);
+}
+
+static uint32_t
+giulia_panel_read(void *cookie, unsigned offset)
+{
+	vm_offset_t base = (vm_offset_t)cookie;
+	uint32_t value = *(volatile uint32_t *)(base + offset);
+#if defined(__aarch64__)
+	__asm__ volatile("dsb sy" ::: "memory");
+#endif
+	return value;
+}
+
+static void
+giulia_panel_write(void *cookie, unsigned offset, uint32_t value)
+{
+	vm_offset_t base = (vm_offset_t)cookie;
+	*(volatile uint32_t *)(base + offset) = value;
+#if defined(__aarch64__)
+	__asm__ volatile("dsb sy" ::: "memory");
+#endif
+}
+
+static void
+giulia_panel_delay(void *cookie __unused, unsigned us)
+{
+	IODelay(us);
+}
+
+IOReturn
+IOMobileFramebuffer::requestPowerChange(uint64_t requested)
+{
+	if (!fGiuliaDisplayPowerEnabled) {
+		return kIOReturnSuccess;
+	}
+	IOLockLock(fLock);
+	int error = GDP_IO;
+	if (fGiuliaDsiRegs == 0) {
+		fGiuliaDsiRegs = ml_io_map(GDP_DSI0_PA, GDP_DSI0_SIZE);
+	}
+	if (fGiuliaDsiRegs != 0) {
+		const struct gdp_io io = {
+			(void *)fGiuliaDsiRegs,
+			giulia_panel_read,
+			giulia_panel_write,
+			giulia_panel_delay,
+		};
+		error = gdp_power(&io, &fGiuliaDisplayPower, requested != 0 ? 1u : 0u);
+		if (fGiuliaDisplayPower.known) {
+			fDisplayPowerOff = (fGiuliaDisplayPower.on == 0);
+		}
+	}
+	struct gdp_state snap = fGiuliaDisplayPower;
+	IOLockUnlock(fLock);
+
+	setProperty("GiuliaDisplayPowerRequested", requested, 64);
+	setProperty("GiuliaDisplayPowerKnown", snap.known != 0);
+	setProperty("GiuliaDisplayPowerOn", snap.on != 0);
+	setProperty("GiuliaDisplayPowerError", (uint32_t)error, 32);
+	setProperty("GiuliaDisplayPowerFrozen", snap.frozen != 0);
+	IOLog("GIULIA DISPLAY POWER: request=%llu known=%u on=%u error=%d frozen=%u irq=%#x status=%#x ack=%#x requests=%u transitions=%u\n",
+	    (unsigned long long)requested, snap.known, snap.on, error, snap.frozen, snap.interrupts, snap.status,
+	    snap.ack, snap.requests, snap.transitions);
+	return error == GDP_OK ? kIOReturnSuccess : (error == GDP_BUSY ? kIOReturnBusy : kIOReturnIOError);
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
@@ -1391,8 +1476,13 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
 	case kFBMethodSwapSignal:
 	case kFBMethodSwapCancel:
 	case kFBMethodSwapCancelAll:
-	case kFBMethodRequestPowerChange:
 	case kFBMethodChangeFrameInfo:
+		return kIOReturnSuccess;
+
+	case kFBMethodRequestPowerChange:
+		if (args->scalarInputCount >= 1) {
+			return fOwner->requestPowerChange(in[0]);
+		}
 		return kIOReturnSuccess;
 
 	case kFBMethodNotifications:                    /* in: callback (0 = off), its argument, type, 0 */

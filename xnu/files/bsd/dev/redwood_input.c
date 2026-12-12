@@ -206,6 +206,7 @@ static const struct cdevsw touch_cdevsw = {
 };
 
 extern void giulia_s3910_init(void);
+extern void giulia_buttons_init(void);
 extern void giulia_wifi_init(void);
 extern void giulia_aop_test_init(void);
 extern void giulia_crm_test_init(void);
@@ -225,6 +226,7 @@ redwood_input_init(void)
 	redwood_goodix_init();
 	giulia_s3910_init();
 	redwood_buttons_init();
+	giulia_buttons_init();
 	redwood_battery_init();
 	redwood_ufs_init();
 	redwood_net_init();

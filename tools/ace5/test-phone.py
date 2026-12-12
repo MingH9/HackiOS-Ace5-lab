@@ -4,6 +4,7 @@
 The functions are loaded from their AST; argument parsing and all top-level
 phone commands are excluded. fastboot, timing, logging and stdout are stubbed.
 """
+import argparse
 import ast
 import hashlib
 from pathlib import Path
@@ -16,7 +17,7 @@ from unittest.mock import Mock
 
 
 SOURCE = Path(__file__).with_name('phone.py')
-FUNCTIONS = {'loader_result', 'check_loader_result', 'wait_for_result', 'collect_run_diagnostics',
+FUNCTIONS = {'ace5_button_arguments', 'loader_result', 'check_loader_result', 'wait_for_result', 'collect_run_diagnostics',
              'validate_run_timing', 'check_kernel_log', 'observe_persistent_startup', 'stop_running_kernel',
              'ace5_driver_arguments', 'ace5_wifi_probe_arguments', 'check_wifi_probe_log', 'ace5_aop_test_arguments',
              'ace5_crm_test_arguments', 'ace5_pdc_test_arguments', 'ace5_cx_vote_arguments',
@@ -39,6 +40,36 @@ class Clock:
 
 
 class PhoneTests(unittest.TestCase):
+    def button_parser(self):
+        # Use the real CLI defaults and option names without running device commands.
+        source = SOURCE.read_text(encoding='utf-8')
+        parser = source[source.index('ap = argparse.ArgumentParser'):source.index('args = ap.parse_args()')]
+        scope = dict(argparse=argparse, Path=Path, __doc__=None)
+        exec(parser, scope)
+        return scope['ap']
+
+    def test_button_flags_are_independent_and_opt_in(self):
+        parser = self.button_parser()
+        build = self.namespace['ace5_button_arguments']
+        base = ['--serial', 'offline', 'run']
+        self.assertEqual(build(parser.parse_args(base)), '')
+        for flag, expected in (('--buttons', ' ace5_buttons=1'), ('--display-power', ' ace5_display_power=1')):
+            with self.assertRaisesRegex(RuntimeError, 'explicit --kernel'):
+                build(parser.parse_args(base + [flag]))
+            self.assertEqual(build(parser.parse_args(base + ['--kernel', 'mach.ace5', flag])), expected)
+        both = base + ['--kernel', 'mach.ace5', '--touch', '--buttons', '--display-power', '--gpu-keep']
+        self.assertEqual(build(parser.parse_args(both)), ' ace5_buttons=1 ace5_display_power=1')
+
+    def test_button_flags_exclude_isolated_probes(self):
+        parser = self.button_parser()
+        for probe in (['--wifi-probe', '1'], ['--aop-channel-test'], ['--aop-cx-vote-test'],
+                      ['--rpmh-read-test'], ['--crm-channel-test'], ['--crm-bandwidth-test'],
+                      ['--wlan-pdc-test'], ['--wifi-bringup-test']):
+            for flag in ('--buttons', '--display-power'):
+                with self.subTest(flag=flag, probe=probe), self.assertRaisesRegex(RuntimeError, 'separately'):
+                    args = parser.parse_args(['--serial', 'offline', 'run', '--kernel', 'mach.ace5', flag] + probe)
+                    self.namespace['ace5_button_arguments'](args)
+
     def test_wifi_bringup_result_requires_stage_and_actual_cleanup(self):
         check = self.namespace['check_wifi_bringup_log']
         def report(stage=4, ceiling=4, rc=0, stop=1, end=14):
