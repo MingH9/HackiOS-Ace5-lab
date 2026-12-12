@@ -13,6 +13,8 @@ GL=1 PREBUILT= COMPONENTS_ONLY=1 bash userland/build.sh
 bash tools/ace5/build-gpu-userland.sh out/runtime-ci/components --metal
 find userland/obj -maxdepth 1 -type f ! -name '*.o' ! -name '*.new' \
   -exec cp '{}' out/runtime-ci/programs/ ';'
+# PREBUILT=1 also copies the standalone smoke test, built outside obj/.
+cp userland/hello out/runtime-ci/programs/hello
 bash tools/apfs/build-tool.sh "$PWD/out/runtime-ci/host-tools/apfs-tool"
 cc -O2 -o out/runtime-ci/host-tools/unzbm xnu-deps/build/lzbitmap/unzbm.c \
   xnu-deps/build/lzbitmap/libzbitmap.c
@@ -24,7 +26,8 @@ files = {str(f.relative_to(p)): {'bytes': f.stat().st_size,
     'sha256': hashlib.sha256(f.read_bytes()).hexdigest()}
     for folder in ('components', 'programs', 'host-tools')
     for f in (p / folder).rglob('*') if f.is_file()}
-for required in ('programs/init', 'programs/stage0', 'programs/libredwood.dylib',
+for required in ('programs/hello', 'programs/hello_dyn',
+                 'programs/init', 'programs/stage0', 'programs/libredwood.dylib',
                  'components/libOSMesa.8.dylib', 'components/libredwood-gl.dylib',
                  'components/libredwoodmetal.dylib', 'components/libredwoodair.dylib'):
     assert required in files, required
