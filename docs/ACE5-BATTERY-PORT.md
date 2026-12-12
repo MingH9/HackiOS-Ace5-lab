@@ -2,8 +2,7 @@
 
 This is an opt-in experimental implementation with one limited device trial.
 The normal one-click package does not enable it. `ace5_battery=1` is accepted only
-with strict loader board identity `giulia`, the expected GIC map, `cpus=1`,
-`bootcpu=1`, and a one-CPU XNU topology. All these checks precede MMIO access.
+with strict loader board identity `giulia`, the expected GIC map, `bootcpu=1`, and both requested and detected XNU CPU counts in the range 1 to 7. The device trial below used a single CPU. See [the current argument guide](BOOT-ARGS.zh-CN.md) for the later SMP change. All these checks precede MMIO access.
 
 The live PKG110 device tree identifies slave `11-0055` as
 `oplus,bq27541-battery`, with `oplus,batt_nfg8011b`, one battery cell, and the
@@ -62,8 +61,7 @@ poll message alone was not evidence that sampling had failed.
 A normal return blocks new register reads and drains the current bounded
 read-word, including STOP, before restoring the pins. Its wait has a 250 ms
 deadline. Final/panic quiesce uses short non-preemptible GPIO sections, with no
-sleep or allocation; resumed worker code cannot write after restoration on the
-required single CPU. A panic that interrupts a slave mid-byte can still leave
+sleep or allocation; the original single-core design kept a resumed worker from writing after restoration. The original trial does not establish the same timing or exclusion on every SMP configuration. A panic that interrupts a slave mid-byte can still leave
 the protocol unfinished: restoring pin configuration is not proof that the bus
 is idle. Final quiesce deliberately sends no speculative recovery clocks.
 

@@ -1,5 +1,7 @@
 # 操作、日志与恢复
 
+> 正在卡屏时先看[按手机和 USB 状态选择退出方式](TROUBLESHOOTING.zh-CN.md)。要核对是否已经回到新的 Android 会话，见[实机手册](RUNBOOK.zh-CN.md)的 Bash 和 PowerShell 示例。
+
 本版本采用临时 RAM 启动，保留 Android 启动链。普通分区写入在 Ace 5 loader 构建中关闭，但 **logdump 诊断写入仍然存在**。不要将 `storage-writes=disabled` 解读为零存储写入。
 
 ## 首次操作前保存本机备份

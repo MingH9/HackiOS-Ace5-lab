@@ -1,5 +1,7 @@
 # 功能状态与验证边界
 
+> [对比上游公开快照](UPSTREAM-DIFF.zh-CN.md) · [查看完整启动参数](BOOT-ARGS.zh-CN.md) · [复现实机流程](RUNBOOK.zh-CN.md) · [查看 Wi-Fi 分支](WIFI-HANDOFF.zh-CN.md)
+
 ## 2026-12-12 · PKG110 实机交接
 
 本轮代码为 [`b3f9ebd`](https://github.com/cheng343/HackiOS-Ace5-lab/commit/b3f9ebd9ec66ead07577525133ef03527eec5259)。[ARM64 构建 48908924426](https://github.com/cheng343/HackiOS-Ace5-lab/actions/runs/48908924426) 完成按键、平台守卫和显示电源主机测试，并生成 XNU 内核和两种 loader。实测内核 `mach.ace5` 的 SHA-256 为 `58997c6a8cfe81d9ca29b96cba5a598dc6b132287cc9fb98c9fc3ab2d336d9e5`。重新构建时请核对当次清单。

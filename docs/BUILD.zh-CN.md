@@ -1,5 +1,7 @@
 # 从源码构建并在 Ace 5 上启动
 
+> 本页是本地编译路线，会调用编译器。希望在 GitHub Actions 编译、已有 IPSW 或使用 Windows USB 主机时，优先阅读[从 fork 到两份 APFS](FORK-BUILD.zh-CN.md)与[实机操作手册](RUNBOOK.zh-CN.md)。不同路线的输出目录有区别。
+
 本教程仅适用于 PKG110，基础流程沿用[原始源码快照](../RELEASE.json)。当前主线也支持 [GitHub Actions 云编译](CLOUD.zh-CN.md)。首次配置会下载外部依赖；之后手机的 iOS 会话放在 RAM 中。请先读[功能边界](STATUS.zh-CN.md)和[恢复说明](RECOVERY.zh-CN.md)。
 
 ## 1. 准备环境和目录
@@ -13,10 +15,11 @@ Linux 的基本依赖示例：
 ```sh
 sudo apt-get update
 sudo apt-get install build-essential git curl xz-utils clang-18 lld-18 llvm-18 \
-  flex bison m4 perl autoconf automake libtool pkg-config libncurses-dev \
+  flex bison m4 perl autoconf automake libtool pkg-config libncurses-dev uuid-dev zlib1g-dev libssl-dev \
   python3 python3-venv python3-pip meson ninja-build nasm
 export PATH="/usr/lib/llvm-18/bin:$PATH"
-mkdir -p local
+export XNU_CC=/usr/bin/clang-18 XNU_CXX=/usr/bin/clang++-18
+mkdir -p local local/device
 ```
 
 另外需要 **7-Zip 23 或更新版**，且命令名为 `7z`，旧 p7zip 不能完成 APFS 提取；以及 Python `fonttools`、`Pillow`、`lzfse`（图像/系统工具按实际脚本使用）。通过本地 venv 安装，不修改系统 Python：
@@ -42,6 +45,7 @@ export THEOS="$PWD/local/theos"
 mkdir -p "$THEOS/toolchain"
 curl -fL --retry 3 -o local/ios-toolchain-arm64.tar.xz \
   https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-aarch64.tar.xz
+printf '%s  %s\n' 9051e9d531de5e511f0fab40d925d625bc6efe7ed9dce821d179c09de9bc690b local/ios-toolchain-arm64.tar.xz | sha256sum -c - || exit 1
 tar -xJf local/ios-toolchain-arm64.tar.xz -C "$THEOS/toolchain"
 git clone --no-checkout https://github.com/theos/sdks.git "$THEOS/sdks"
 git -C "$THEOS/sdks" checkout --detach 0222fd5413cf4b9af096f37b4621afa2688572f7
@@ -113,7 +117,8 @@ python3 tools/ace5/inspect-adreno750-fw.py fw-gpu
 ```sh
 bash ios165/fetch.sh
 AIR=1 DRIVERS=softpipe,freedreno tools/mk-mesa.sh
-GL=1 PREBUILT= bash userland/build.sh
+unset JOBS REST FLASHBOOT ADSP JB COMPONENTS_ONLY
+GL=1 PREBUILT= SHARE=1 WIFID=0 DEVICE=giulia bash userland/build.sh
 tools/ace5/build-gpu-userland.sh local/components --metal
 ```
 
@@ -179,6 +184,8 @@ python3 tools/ace5/phone.py --serial "$ACE5_SERIAL" run \
   --live-log --live-interval 10 \
   --kernel out/giulia-kernel/mach.ace5-public --root-image local/root-daily.apfs
 ```
+
+完成有限会话只会先返回 loader。确认没有其他传输后，执行 `python3 tools/ace5/phone.py --serial "$ACE5_SERIAL" reboot` 并按[实机手册](RUNBOOK.zh-CN.md)核实 Android 已启动。
 
 系统上传约 80 秒是此前设备的观测值，实际时间受 USB 影响。会话约 10 分钟后返回 loader 并读取日志/画面；小 root 可以换，系统 RAM 镜像在 loader 会话中可复用。物理重启后必须重新上传系统。
 

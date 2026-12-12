@@ -1,5 +1,7 @@
 # Ace 5 的 UEFI 项目与教程
 
+> 已有 Actions 的 UEFI 附件时，见[本机 DTB、组件校验和离线组装](FORK-BUILD.zh-CN.md)。下面保留从 Mu-Silicium 源码构建的路线。
+
 ## 1. 使用哪个项目
 
 - 项目主页：[Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium)。
@@ -22,7 +24,7 @@ Mu-Silicium 提供 giulia 的 UEFI 平台、内存图、显示和 USB 环境。�
 
 ```text
 workspace/
-  HackiOS-Ace5/       # 本源码
+  HackiOS-Ace5-lab/   # 本源码
   Mu-Silicium/       # 下述固定版本与子模块
   theos/             # XNU/用户空间工具链；UEFI 单独不依赖它
 ```
