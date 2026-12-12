@@ -1,8 +1,29 @@
 # 功能状态与验证边界
 
-记录对象：OnePlus Ace 5 PKG110 / giulia，SM8650，Adreno 750v2（芯片 ID `0x43051401`），Synaptics S3910。原 Android 环境为 Android 16、KernelSU root。以下是真机基线的历史结果；整理后的公开源码本次做了哪些检查，见[发布记录](RELEASE.zh-CN.md)。
+## 2026-12-12 · PKG110 实机交接
 
-## 硬件与系统
+本轮代码为 [`b3f9ebd`](https://github.com/cheng343/HackiOS-Ace5-lab/commit/b3f9ebd9ec66ead07577525133ef03527eec5259)。[ARM64 构建 48908924426](https://github.com/cheng343/HackiOS-Ace5-lab/actions/runs/48908924426) 完成按键、平台守卫和显示电源主机测试，并生成 XNU 内核和两种 loader。实测内核 `mach.ace5` 的 SHA-256 为 `58997c6a8cfe81d9ca29b96cba5a598dc6b132287cc9fb98c9fc3ab2d336d9e5`。重新构建时请核对当次清单。
+
+在一台 ColorOS 17 的一加 Ace 5 上，原厂 Fastboot 确认机型和解锁状态后临时启动。loader 自检通过，XNU 使用 `--bootcpu 1 --cpus 7`、`--touch --buttons` 和 60 Hz 软件节拍，A750 完成 stage 20。使用本地准备的 iOS 16.5 镜像进入桌面。测试后正常退出，确认同一台手机已进入新的 Android 启动会话。此次未启用 Wi-Fi 诊断或 `--display-power`。
+
+### 按键输入与用户可见结果
+
+下表统计退出时取回的同一份日志。每组均有按下和松开，内核与 `backboardd` 的数量一致。没有叠加启动期间的滚动快照。
+
+| 物理按键 | XNU 记录组数 | iOS HID 事件组数 | 实际观察 |
+| --- | ---: | ---: | --- |
+| 电源 | 6 | 6 × `Lock` | 用户确认有反应，iOS 日志有锁屏与唤醒状态变化 |
+| 音量加 | 4 | 4 × `VolumeIncrement` | 按键事件送达系统，未看到音量调节 |
+| 音量减 | 13 | 13 × `VolumeDecrement` | 按键事件送达系统，未看到音量调节 |
+
+- **输入采样**。前 3,750 次轮询里有一次读取失败，驱动记录 `error=4 status=0x8`。之后仍有成对事件。后续应复测长按、快速连按与间歇性读取失败后的松键。
+- **音量反馈**。`backboardd` 已将事件分发给 SpringBoard。日志还出现 `com.apple.audio.AudioSession` 和 `com.apple.audio.SystemSoundServer-iOS` 查找失败。需分别验证服务启动、输出路由、音量值变化与音量条显示，尚未确认唯一原因。
+- **面板控制**。本轮只验证了系统对电源键的响应。`--display-power` 让 [帧缓冲驱动](../xnu/files/iokit/Kernel/MiniIOMobileFramebuffer.cpp) 通过 [DSI0](../xnu/files/iokit/Kernel/giulia_display_power.h) 控制面板，当前只有主机模拟测试结果。应独立检查实体面板关屏、亮屏及恢复送帧。
+- **日志核对**。输入路径为 [SPMI 采样](../xnu/files/bsd/dev/giulia_buttons_hw.h) → [按键驱动](../xnu/files/bsd/dev/giulia_buttons.c) → `/dev/redwood-touch` → [用户空间 HID](../userland/src/inject.c)。`printf` 的内核消息在正常退出时追加到日志，实时快照可能只有用户空间事件。统计时以一次会话的最终日志为准，并注意环形缓冲区可能覆盖早期记录。
+
+## 2026-10-24 上游基线与历史测试
+
+以下表格描述上游最初公开的单核快照，环境为 Android 16、KernelSU root。后续各轮实测独立记录，设备为 PKG110 / giulia、SM8650、Adreno 750v2 和 Synaptics S3910。[原始发布记录](RELEASE.zh-CN.md)说明该快照的范围。
 
 | 项目 | 证据 / 当前边界 |
 | --- | --- |
@@ -19,7 +40,7 @@
 
 面板缓冲为 1264×2780，stride 5056；iOS 的渲染尺寸是 1125×2436。GPU 对输出做缩放。GPU 固定 231 MHz，无完整 DVFS 和原生 DPU page flip。
 
-## GPU / Metal 实测
+## 2026-10-23 GPU / Metal 历史实测
 
 2026-10-23 的 10 分钟显示压力会话记录：
 
@@ -31,7 +52,7 @@
 
 测试 recipe、读回程序和判定器保留在 `tools/ace5/`。原始设备日志、截图、系统文件不公开；这里的统计是历史验证摘要，不是第三方独立复测或完整 Metal 一致性认证。
 
-## 桌面单核优化
+## 历史单核桌面优化
 
 固定脚本交替滑动桌面和操作 Settings，对照 backboardd 的 Mesa 默认线程与 inline 命令生成：
 
@@ -51,7 +72,7 @@
 - GPU 没有完整每进程隔离和 hang recovery，异常命令可能导致 CrashDump 或 USB 消失。
 - 部分 Metal API、shader/纹理格式、应用和系统服务未覆盖；不承诺 App Store/Apple ID 可用。
 - RAM 会话不是日用系统；重启会丢失 RAM 文件变化。
-- 本版本主动排除后续 Wi‑Fi PCIe 诊断和未经此基线实机验证的 GPU 时间戳、双核、命令环优化。
+- 早期快照未包含后续的 Wi-Fi PCIe 诊断。当前主线已有诊断代码，尚未实现可用的 Wi-Fi 连接。
 
 不要用一个总进度百分比替代这些功能与验证范围。
 

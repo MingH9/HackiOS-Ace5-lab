@@ -24,7 +24,7 @@ python3 tools/ace5/backup.py --serial "$ACE5_SERIAL" \
 python3 tools/ace5/phone.py --serial "$ACE5_SERIAL" reboot
 ```
 
-该命令请求回到 Android。再次物理启动 UEFI 后，之前的系统 RAM 镜像已不存在，必须重新上传。
+对于 `--seconds 0` 的持续运行会话，等启动脚本结束后再执行上述 `reboot` 命令。若 XNU 仍在运行，脚本会先请求停止并收集日志。请确认手机实际回到 Android，USB 暂时断开或收到重启回执都不能单独证明系统启动完成。物理重启后，系统 RAM 镜像需要重新上传。
 
 ## 卡住但 USB 仍在
 
@@ -50,4 +50,4 @@ python3 tools/ace5/summarize-ui-log.py --snapshots \
 
 仓库保留上游 redwood 的研究源码，因此能找到 `common/flash.sh`、分区工具、通用 `xl` 等。它们的存在不代表可以在 Ace 5 上执行。Ace 5 的已验证入口是 `tools/ace5/phone.py` 配合对应的 manifest 和 PKG110 检查。
 
-任何将来持久化安装，都需要独立设计、完整验证和明确的设备操作授权；不属于这个 Wi‑Fi 前源码快照。
+本仓库仅提供 Ace 5 临时启动流程。持久化安装需要独立设计、验证和明确的设备操作授权。

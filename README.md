@@ -1,24 +1,25 @@
 # HackiOS on OnePlus Ace 5
 
-本仓库是基于 [YiKongk/HackiOS-Ace5](https://github.com/YiKongk/HackiOS-Ace5) 的源码修复与云编译研究分支。新增 GPU 生命周期、启动错误处理及旧驱动机型检查修复；[GitHub ARM64 云编译说明](docs/CLOUD.zh-CN.md)记录流程与产物边界。下述实机记录来自原项目基线，本研究分支的后续修改需要单独验证。
+在一加 Ace 5 **PKG110 / giulia / Snapdragon 8 Gen 3（SM8650）** 上，通过临时 UEFI 和 XNU loader 在 RAM 中运行 iOS 16.5。项目基于 [YiKongk/HackiOS-Ace5](https://github.com/YiKongk/HackiOS-Ace5)，包含内核补丁、引导器、用户空间源码、主机工具和云编译流程。
 
-一加 Ace 5 **PKG110 / giulia / Snapdragon 8 Gen 3（SM8650）** 的 HackiOS 研究性移植。
-通过临时 UEFI / XNU loader 在 RAM 中启动 iOS 16.5，包含 S3910 触摸适配、Adreno 750 桌面合成、实验性 Metal 支持、原生壁纸修复和单核桌面优化。
+> **维护说明 · 2026-12-12**
+> 维护者计划停止日常维护，后续更新和问题响应没有固定安排。欢迎 fork 接手。建议先读[本次实机记录和待解决问题](docs/STATUS.zh-CN.md)，再看[云编译说明](docs/CLOUD.zh-CN.md)。
 
-**本次公开的是 Wi‑Fi 适配前、经过实机验证的源码基线。Wi‑Fi 尚不可用；这不是可日用 ROM，也没有完整 Metal 兼容或稳定 60 FPS 的承诺。**
+**这是实验性移植。** 在一台 PKG110 上已进入 iOS 桌面，能用触摸和电源键，也已验证正常退出回到 Android。音量键能产生系统事件，实测没有看到音量调节。Wi-Fi 尚不能联网。项目不提供日用 ROM 或持久安装包。
 
-本仓库将内核、loader 和用户空间源码放在同一个工作目录，克隆一次即可获得项目自己的源码。Apple 系统文件、SDK、设备固件、DTB、分区备份和预编译镜像均需在本地准备，不随仓库分发。
+Apple 系统文件、SDK、设备固件、DTB、分区备份和预编译系统镜像不随源码分发。请先备份重要数据并阅读[恢复说明](docs/RECOVERY.zh-CN.md)。临时引导仍会向 `logdump` 写诊断记录，实验代码可能导致黑屏、死机或 USB 失联。
 
 ## 文档入口
 
 | 文档 | 内容 |
 | --- | --- |
+| [GitHub Actions 云编译](docs/CLOUD.zh-CN.md) | ARM64 内核、loader、UEFI 与用户空间的构建入口和产物范围 |
 | [构建与启动教程](docs/BUILD.zh-CN.md) | 依赖、XNU、Mesa/Metal、系统镜像、RAM 启动 |
 | [UEFI 项目与完整教程](docs/UEFI.zh-CN.md) | Mu-Silicium 链接、固定版本、giulia 编译与打包、诊断/内核模式 |
 | [功能与验证记录](docs/STATUS.zh-CN.md) | 真机结果、测试边界、帧率数据与已知问题 |
 | [操作与恢复](docs/RECOVERY.zh-CN.md) | 备份、日志、退出 iOS、USB 丢失、CrashDump |
 | [架构与开发](docs/DEVELOPMENT.zh-CN.md) | 源码分层、测试入口、提交规范 |
-| [发布范围与清理记录](docs/RELEASE.zh-CN.md) | 基线版本、排除内容、发布检查 |
+| [原始发布记录](docs/RELEASE.zh-CN.md) | 2026-10-24 上游快照的范围与排除内容 |
 | [历史适配笔记](docs/ACE5.md) | 早期试验、寄存器和诊断过程；历史阶段不代表当前功能 |
 | [署名和许可证](NOTICE.md) | HackiOS、XNU、Mu-Silicium、Mesa 等来源 |
 
@@ -32,14 +33,23 @@
 | Metal | 已验证部分 compute、绘制、深度格式、CAMetalLayer；不等于完整 API 支持 |
 | iOS 16 默认壁纸 | 已验证，保留 CAML 动画，HEIC 图层在本地转 PNG |
 | 桌面滑动优化 | 已验证减少单核线程等待；仍有顿挫 |
-| CPU | XNU 使用 1 个核心，CPU 0 留给 USB 观察；本版本未验证 SMP |
+| CPU | 默认单核。按键实测使用 `--bootcpu 1 --cpus 7` 启动，未做持续多核压力测试 |
+| 电源键 | `--buttons` 下已观察到锁屏和唤醒。独立的 `--display-power` 面板控制尚未实测 |
+| 音量键 | 音量加减的按下和松开均已送达 iOS。音量条与实际输出音量仍需验证 |
+| 电量计 | [早期独立实测](docs/ACE5-BATTERY-PORT.md)读到电量和容量等数据，充电状态和控制仍不完整 |
 | Wi‑Fi / 蓝牙 / 蜂窝 / 音频 / 相机 / 正常充电管理 | 未完成 Ace 5 适配 |
 | App Store、Apple ID、受保护内容 | 不作为可用功能承诺 |
 | 持久化安装、日常数据保留 | 本版本采用 RAM 会话，不提供 Ace 5 刷机安装流程 |
 
 上游 POCO X5 Pro（redwood）的 Wi‑Fi、音频、相机或 8 核测试结果**不能**直接当成 Ace 5 的支持情况。不要把上游 `gpu=1 wifi=1 adsp=1` 启动串套用到本设备。
 
-## 性能与限制
+## 接手开发
+
+- **按键与音频**。从 [`giulia_buttons.c`](xnu/files/bsd/dev/giulia_buttons.c) 跟到 [`inject.c`](userland/src/inject.c) 的 `send_button`。下一步应检查 SpringBoard、音频会话和输出路由。保留电源键与音量键分开的验收结果。
+- **Wi-Fi**。`main` 保留 [WCN7850 适配记录](docs/ACE5-WIFI-PORT.md)。较新的 [GPIO18/19 唤醒转发实验](https://github.com/cheng343/HackiOS-Ace5-lab/blob/6be36bc0370d072e73109e8219d24625d82214a4/docs/ACE5-WIFI-GIULIA-PDC-WAKE.md) 在独立分支 `wifi/ace5-giulia-pdc-wake`，仅验证路由配置。接手时先区分 GPIO、PCIe 链路、设备枚举和联网四个阶段。
+- **图形**。结合[性能记录](docs/STATUS.zh-CN.md)分别测量应用绘制、合成与送屏耗时。部分页面仍会卡顿。
+
+## 历史性能数据与限制
 
 在固定工作负载中，单核桌面优化将面板缓冲更新频率从约 **51.29 次/秒**提升至 **53.35–54.30 次/秒**，超过 25 ms 的间隔比例由 **15.10%** 降到 **9.12–10.61%**。
 这是缓冲完成时间统计，不是光学测得的面板刷新率；设置页面同期约有 1–2 次/秒的回退。
@@ -53,8 +63,8 @@
 适用机型是已解锁、可运行 root Android 的 **PKG110**；其他 SKU、OnePlus 13R 等相近设备未验证。保留可回到 Android 的启动链和自己的分区备份。
 
 ```sh
-git clone https://github.com/YiKongk/HackiOS-Ace5.git
-cd HackiOS-Ace5
+git clone https://github.com/cheng343/HackiOS-Ace5-lab.git
+cd HackiOS-Ace5-lab
 ```
 
 接着阅读 [构建教程](docs/BUILD.zh-CN.md) 和 [UEFI 教程](docs/UEFI.zh-CN.md)。源码树中的 `common/setup.sh` 只检查工具，不会再拉取第二个用户空间仓库。本发布没有 `prebuilt/`，需要构建工具链。
@@ -69,7 +79,7 @@ cd HackiOS-Ace5
 - UEFI：[Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium)，固定 `42fe563791e51bf5500c2e470ed294ca0c94b97c`。
 - 起点：[OOSEX GANG HackiOS kernel](https://github.com/oosexgang/hackios-xnu-kernel) 与 [userland](https://github.com/oosexgang/hackios-xnu-userland)。Ace 5 适配不代表上游官方支持。
 
-本仓库是干净的公开源码快照，原研发提交哈希记录于 [RELEASE.json](RELEASE.json)。未公开原私有仓库历史，也未包含后续 WCN7850 Wi‑Fi 诊断、GPU 时间戳、双核或命令环缓存试验。
+[RELEASE.json](RELEASE.json) 记录 2026-10-24 的上游快照来源。此后的修改见 [main 提交历史](https://github.com/cheng343/HackiOS-Ace5-lab/commits/main/)。物理按键和面板控制移植自 [tycykp/UniXNU-OnePlus-Ace5](https://github.com/tycykp/UniXNU-OnePlus-Ace5/tree/aaa100d19f6fb14e5897a7e496edf7838d4d4e9f)。
 
 ## 贡献与许可
 

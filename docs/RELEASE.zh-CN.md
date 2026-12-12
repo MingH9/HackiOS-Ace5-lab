@@ -1,5 +1,7 @@
 # 2026-10-24：Wi‑Fi 适配前源码公开版
 
+> 本页保留上游首次公开时的历史记录。当前分支的实测结果和接手建议见[功能状态](STATUS.zh-CN.md)和[仓库首页](../README.md)。
+
 ## 版本选择
 
 这是新的源码快照仓库，不是把原私有开发仓库及其全部历史改成公开。它合并项目内核、loader、设备工具和用户空间的源码，保留来源与许可证。
@@ -58,6 +60,6 @@ python3 scripts/check-public-source.py
 
 ## 获取与后续工作
 
-公开入口：[YiKongk/HackiOS-Ace5](https://github.com/YiKongk/HackiOS-Ace5)。
+上游快照入口：[YiKongk/HackiOS-Ace5](https://github.com/YiKongk/HackiOS-Ace5)。
 
 [UEFI 项目链接与教程](UEFI.zh-CN.md)包括固定 Mu 版本、主机依赖、自己的 DTB、诊断/内核模式、打包和恢复。完整系统构建见 [BUILD.zh-CN.md](BUILD.zh-CN.md)。此版本只发布源码，没有包含 iOS 或厂商固件的 GitHub Release 附件。

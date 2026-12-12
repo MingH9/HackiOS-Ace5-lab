@@ -1,6 +1,6 @@
 # 从源码构建并在 Ace 5 上启动
 
-本教程对应 [RELEASE.json](../RELEASE.json) 的 Wi‑Fi 适配前版本，只适用于 PKG110。首次配置会下载外部依赖；之后手机的 iOS 会话放在 RAM 中。请先读[功能边界](STATUS.zh-CN.md)和[恢复说明](RECOVERY.zh-CN.md)。
+本教程仅适用于 PKG110，基础流程沿用[原始源码快照](../RELEASE.json)。当前主线也支持 [GitHub Actions 云编译](CLOUD.zh-CN.md)。首次配置会下载外部依赖；之后手机的 iOS 会话放在 RAM 中。请先读[功能边界](STATUS.zh-CN.md)和[恢复说明](RECOVERY.zh-CN.md)。
 
 ## 1. 准备环境和目录
 
@@ -184,7 +184,13 @@ python3 tools/ace5/phone.py --serial "$ACE5_SERIAL" run \
 
 日常 recipe 等待触摸初始化并做送屏读回，不会自动反复滑动桌面。若改为自动压力测试，应使用新的 root 输出目录和 `rc.jobs.gpudisplay`，避免与人工交互同时进行。
 
-启动命令没有 `wifi=1` 或 SMP 参数。不要添加后续开发分支的 `--gpu-profile`、`--gpu-ring-range`、`--cpus`、`--wifi-probe`，此公开基线不包含它们。
+上例保留有限时长、单核和默认关闭物理按键的配置。切换配置前，先用 `python3 tools/ace5/phone.py --serial "$ACE5_SERIAL" run --help` 核对当前版本的参数。
+
+### 可选的 Ace 5 物理按键
+
+使用包含按键驱动的内核，在上述 `run` 命令的 `--touch` 后添加 `--buttons`。保留显式 `--kernel`，先单独验证按键，不要同时运行 Wi-Fi 或电源诊断。`--buttons` 设置 Ace 5 专用的 `ace5_buttons=1`，通用的 `buttons=0` 仍会保留。
+
+`--display-power` 单独控制 DSI0 面板，默认关闭，实机效果待验证。`--bootcpu 1` 下可通过 `--cpus 1..7` 选择核心数，具体组合受硬件诊断参数限制。按键实测条件和未解决的问题见[功能状态](STATUS.zh-CN.md)。
 
 ## 8. 确认硬件路径而不只看“启动成功”
 
