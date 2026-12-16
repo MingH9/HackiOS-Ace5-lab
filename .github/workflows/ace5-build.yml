@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ace5-build-${{ github.ref }}
@@ -102,3 +102,18 @@ jobs:
           path: out/ci/
           retention-days: 7
           if-no-files-found: error
+      # GT5 Pro: publish the freshly built kernel as a public release asset so
+      # it can be downloaded without a PAT (artifact downloads require auth).
+      - name: Publish kernel to public release for on-device flashing
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: gt5pro-kernel-latest
+        run: |
+          set -e
+          test -s out/ci/artifacts/mach.ace5
+          sha256sum out/ci/artifacts/mach.ace5
+          cp out/ci/artifacts/mach.ace5 "mach.ace5-${{ github.run_id }}"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "GT5 Pro kernel builds" --notes "Auto-built patched XNU kernels for GT5 Pro / pineapple" --latest
+          gh release upload "$TAG" "mach.ace5-${{ github.run_id }}" --clobber
