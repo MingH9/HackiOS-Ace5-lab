@@ -581,7 +581,7 @@ static const struct platform platform_pineapple = {
  * device adds its description here (common/new-device.sh writes a starting point, docs/PORTING.md says
  * where each value comes from); a display that matches none is QEMU's ramfb.
  */
-#ifndef HACKIOS_GIULIA
+#if !defined(HACKIOS_GIULIA) && !defined(HACKIOS_PINEAPPLE)
 static const struct platform *const platforms[] = {
 	&platform_redwood,
 	&platform_giulia,
@@ -4514,7 +4514,7 @@ efi_main(efi_handle image, efi_system_table *st)
 		SCREEN.width = GOP->mode->info->width;
 		SCREEN.height = GOP->mode->info->height;
 		SCREEN.stride = GOP->mode->info->pixels_per_scanline * 4;
-#ifndef HACKIOS_GIULIA
+#if !defined(HACKIOS_GIULIA) && !defined(HACKIOS_PINEAPPLE)
 		for (unsigned i = 0; i < sizeof(platforms) / sizeof(platforms[0]); i++)
 			if (platforms[i]->fb_base == SCREEN.base)
 				PLAT = platforms[i];
