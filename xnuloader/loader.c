@@ -2955,6 +2955,125 @@ static uint64_t win_base, win_size; /* XNU's physical memory window, claimed onc
 static uint64_t resident_rd_size;   /* root image kept at win_base + RESIDENT_RD_OFFSET, 0 if none */
 static char last_result[64] = "idle";
 
+/* ------------------------------------------------------------------------ */
+/* unixnu: this port's own 64 GiB GPT partition holds the persistent iOS      */
+/* images (GT5 Pro / pineapple). system.apfs sits at byte 0, root.apfs at      */
+/* byte 4 GiB. Reads go through Qualcomm's own UFS BlockIo -- the same one     */
+/* that persists the log -- so no extra driver is needed. Identity is checked  */
+/* by GPT partition name and a minimum size, so Android's userdata is never   */
+/* a candidate. See plan64_v2/ on the host for the exact on-disk layout.       */
+
+static efi_block_io *
+find_unixnu_partition(uint64_t *out_bytes)
+{
+	static const efi_guid part_guid = EFI_PARTITION_INFO_GUID;
+	static const efi_guid blk_guid = EFI_BLOCK_IO_GUID;
+	static const char16 want[] = u"unixnu";
+	efi_handle *handles;
+	uint64_t count;
+
+	*out_bytes = 0;
+	if (EFI_ERROR(BS->locate_handle_buffer(ByProtocol, &part_guid, NULL, &count, &handles))) {
+		print("unixnu: no partition info protocol\n");
+		return NULL;
+	}
+	for (uint64_t i = 0; i < count; i++) {
+		efi_partition_info *info;
+		efi_block_io *bio;
+		int match = 1;
+
+		if (EFI_ERROR(BS->handle_protocol(handles[i], &part_guid, (void **)&info)) || info->type != 2)
+			continue;
+		for (unsigned k = 0; k < sizeof(want) / sizeof(want[0]); k++) {
+			if (info->name[k] != want[k]) { match = 0; break; }
+			if (!want[k]) break;
+		}
+		if (!match || EFI_ERROR(BS->handle_protocol(handles[i], &blk_guid, (void **)&bio)))
+			continue;
+		if (bio->media == NULL || bio->media->block_size == 0)
+			continue;
+		uint64_t blocks = info->end_lba >= info->start_lba ? info->end_lba - info->start_lba + 1 : 0;
+		uint64_t bytes = blocks * (uint64_t)bio->media->block_size;
+		print("unixnu: partition start=%x blocks=%x block_size=%d bytes=%x\n",
+		    (uint64_t)info->start_lba, blocks, (uint64_t)bio->media->block_size, bytes);
+		if (bytes < (64ULL << 30)) {
+			print("unixnu: smaller than 64 GiB, skipping\n");
+			continue;
+		}
+		*out_bytes = bytes;
+		return bio;
+	}
+	print("unixnu: no 64 GiB partition named unixnu in UEFI GPT\n");
+	return NULL;
+}
+
+/* len and off are in bytes and must be block aligned; lba is relative to the partition. */
+static int
+unixnu_read(efi_block_io *bio, uint64_t off, uint64_t len, void *dest)
+{
+	uint64_t bs = bio->media->block_size;
+	uint8_t *d = (uint8_t *)dest;
+	uint64_t done = 0, lba;
+
+	if (bs == 0 || off % bs || len % bs)
+		return 0;
+	lba = off / bs;
+	while (done < len) {
+		uint64_t c = len - done;
+		if (c > (1u << 20)) c = (1u << 20);      /* 1 MiB per call */
+		c &= ~(bs - 1);
+		if (c == 0)
+			return 0;
+		if (EFI_ERROR(bio->read_blocks(bio, bio->media->media_id, lba, c, d))) {
+			print("unixnu: read error lba=%x size=%x\n", lba, c);
+			return 0;
+		}
+		lba += c / bs;
+		done += c;
+		d += c;
+	}
+	return 1;
+}
+
+/* Load system.apfs from unixnu into the resident area. Sets resident_rd_size so
+ * run_kernel maps it as md0 (the root). out_size receives the exact image bytes. */
+static int
+load_unixnu_resident(uint8_t *dest, uint64_t max_size, uint64_t *out_size)
+{
+	uint64_t part_bytes;
+	efi_block_io *bio = find_unixnu_partition(&part_bytes);
+	static uint8_t probe[4096];
+
+	if (bio == NULL)
+		return 0;
+	if (!unixnu_read(bio, 0, 4096, probe)) {
+		print("unixnu: first block unreadable\n");
+		return 0;
+	}
+	print("unixnu: bytes 0x20..0x23 = %x %x %x %x\n",
+	    (uint64_t)probe[0x20], (uint64_t)probe[0x21], (uint64_t)probe[0x22], (uint64_t)probe[0x23]);
+	if (probe[0x20] != 'N' || probe[0x21] != 'X' || probe[0x22] != 'S' || probe[0x23] != 'B') {
+		print("unixnu: no APFS NXSB magic, refusing\n");
+		return 0;
+	}
+	const uint64_t sys_bytes = 4231483392ULL;
+	uint64_t bs = bio->media->block_size;
+	uint64_t len = (sys_bytes + bs - 1) / bs * bs;
+	if (len > max_size) {
+		print("unixnu: image %x exceeds resident capacity %x\n", len, max_size);
+		return 0;
+	}
+	print("unixnu: reading %x bytes of system.apfs from unixnu\n", len);
+	if (!unixnu_read(bio, 0, len, dest)) {
+		print("unixnu: system.apfs read failed\n");
+		return 0;
+	}
+	*out_size = sys_bytes;
+	resident_rd_size = sys_bytes;
+	print("unixnu: resident system.apfs at %x size %x\n", (uint64_t)(uintptr_t)dest, sys_bytes);
+	return 1;
+}
+
 static void
 set_result(const char *what, uint64_t a, uint64_t b)
 {
@@ -4150,6 +4269,20 @@ fb_command(char *cmd)
 			}
 			download_to_ramdisk = 1;
 			fb_reply("OKAY", "");
+		} else if (str_eq(cmd, "oem unixnu")) {
+			struct payload_info pi;
+			uint64_t out_size = 0;
+			parse_payload(&pi, 0);
+			log_len = 0;
+			if (!choose_window(&pi) || win_size <= RESIDENT_RD_OFFSET + RESIDENT_RD_RESERVE) {
+				fb_reply("FAIL", "no memory window");
+				return;
+			}
+			uint8_t *dest = (uint8_t *)(win_base + RESIDENT_RD_OFFSET);
+			uint64_t cap = win_size - RESIDENT_RD_OFFSET - RESIDENT_RD_RESERVE;
+			int ok = load_unixnu_resident(dest, cap, &out_size);
+			compose_logs(NULL, 0);
+			fb_reply(ok ? "OKAY" : "FAIL", ok ? "system.apfs loaded from unixnu" : "unixnu load failed");
 		} else if (starts_with(cmd, "download:")) {
 			uint64_t total = parse_number(cmd + 9, 16), got = 0;
 			uint64_t limit = PAYLOAD_MAX_SIZE - 0x100000;
@@ -4537,6 +4670,20 @@ efi_main(efi_handle image, efi_system_table *st)
 #ifndef HACKIOS_DIAGNOSTIC
 	/* One-shot mode: run the kernel that came with the image, then reset. */
 	if (have_payload) {
+		/* GT5 Pro: resident_rd asks us to load system.apfs from our own
+		 * 64 GiB unixnu GPT partition instead of a USB push. */
+		if (pi.resident_rd != 0) {
+			if (!choose_window(&pi) || win_size <= RESIDENT_RD_OFFSET + RESIDENT_RD_RESERVE) {
+				print("unixnu: no memory window\n");
+			} else {
+				uint8_t *dest = (uint8_t *)(win_base + RESIDENT_RD_OFFSET);
+				uint64_t cap = win_size - RESIDENT_RD_OFFSET - RESIDENT_RD_RESERVE;
+				uint64_t sz = 0;
+				if (!load_unixnu_resident(dest, cap, &sz))
+					print("unixnu: resident load failed\n");
+			}
+			flush_log();
+		}
 		run_kernel(0, 0);
 	}
 #endif

@@ -723,9 +723,10 @@ def getvar(key):
     return m.group(1).strip() if m else ''
 
 def ensure_loader(kernel=False):
-    if (getvar('product') != 'xnuloader' or getvar('platform') != 'giulia' or
+    _platform = getvar('platform')
+    if (getvar('product') != 'xnuloader' or _platform not in ('giulia', 'pineapple') or
             getvar('storage-writes') != 'disabled'):
-        raise RuntimeError('Requires the guarded giulia loader built by these tools')
+        raise RuntimeError('Requires the guarded giulia/pineapple loader built by these tools')
     if kernel and getvar('build-stage') != 'kernel':
         raise RuntimeError('Diagnostic loader cannot execute XNU; enter --stage kernel first')
 

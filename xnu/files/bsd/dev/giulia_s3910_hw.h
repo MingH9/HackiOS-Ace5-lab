@@ -161,9 +161,16 @@ static int s39_start_reports(struct s39_hw *h) {
     h->setup_step=2; p[0]=0x23;
     if ((r=s39_command(h,6,p,1)) != 1) return r; /* stop HBP frames */
     h->setup_step=3; p[0]=0x11; p[1]=2; p[2]=0;
-    if ((r=s39_command(h,0x24,p,3)) != 1) return r; /* LBP */
+    r=s39_command(h,0x24,p,3); /* LBP mode */
+    /* GT5 Pro / pineapple S3910 (fw build 4361098) answers 0x0f to the LBP
+     * mode-select command that ace5 (fw 4425728) accepts: this firmware is
+     * already in its default report mode and rejects the switch. Treat 0x0f
+     * as "mode already acceptable" and carry on to report configuration;
+     * any other status is still a hard failure. */
+    if (r != 1 && r != 0x0f) return r;
     h->setup_step=4; p[0]=9; p[1]=0;
-    if ((r=s39_command(h,0x24,p,3)) != 1) return r; /* normal sensing */
+    r=s39_command(h,0x24,p,3); /* normal sensing */
+    if (r != 1 && r != 0x0f) return r;
     h->setup_step=5;
     for (unsigned i=0;i<size;i++) p[i]=i<sizeof(s39_report_config)?s39_report_config[i]:0;
     if ((r=s39_command(h,0x26,p,size)) != 1) return r;
