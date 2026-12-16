@@ -562,6 +562,20 @@ static const struct platform platform_giulia = {
     .fb_base = 0xD5100000,
 };
 
+/* realme GT5 Pro (RMX3888 / pineapple / enzo), SM8650.
+ * Addresses verified from the device's own live DTB (splash_region d5100000,
+ * GICD 17100000 / GICR 17180000, SoC base 00400000) -- identical to giulia
+ * because both are SM8650 with the same GOP framebuffer. Only the board identity
+ * differs; no giulia peripheral result is reused. */
+static const struct platform platform_pineapple = {
+    .name = "pineapple", .io_base = 0x00400000, .io_size = 0x3FC00000,
+    .gic_dist = 0x17100000, .gic_redist = 0x17180000, .gic_redist_size = 0x200000,
+    .gic_redist_stride = 0x40000,
+    .log_other_cpu = 1,
+    .cores = 8, .core_shift = 8, .small_cores = 0x03,
+    .fb_base = 0xD5100000,
+};
+
 /*
  * The devices the loader knows, told apart by the framebuffer base their UEFI reports. A port to another
  * device adds its description here (common/new-device.sh writes a starting point, docs/PORTING.md says
@@ -4076,9 +4090,11 @@ fb_command(char *cmd)
 #else
 				fb_reply("OKAY", "kernel");
 #endif
-#if defined(HACKIOS_GIULIA) && !defined(HACKIOS_DIAGNOSTIC)
+#if defined(HACKIOS_GIULIA) || defined(HACKIOS_PINEAPPLE)
+#if !defined(HACKIOS_DIAGNOSTIC)
             } else if (str_eq(var, "wifi-log-reboot")) {
                 fb_reply("OKAY", PLAT == &platform_giulia ? "1" : "0");
+#endif
 #endif
 			} else if (str_eq(var, "crm-reset-required")) {
 				fb_reply("OKAY",crm_reset_required ? "yes" : "no");
@@ -4483,7 +4499,9 @@ efi_main(efi_handle image, efi_system_table *st)
 	print("CurrentEL=%x MIDR=%x MMFR0=%x CNTFRQ=%d image=%x\n", READ_SYSREG(CurrentEL) >> 2, READ_SYSREG(MIDR_EL1),
 	    READ_SYSREG(ID_AA64MMFR0_EL1), READ_SYSREG(CNTFRQ_EL0), (uint64_t)(uintptr_t)&__ImageBase);
 
-#ifdef HACKIOS_GIULIA
+#ifdef HACKIOS_PINEAPPLE
+    PLAT = &platform_pineapple;
+#elif defined(HACKIOS_GIULIA)
     PLAT = &platform_giulia;
 #else
     PLAT = &platform_qemu_virt;

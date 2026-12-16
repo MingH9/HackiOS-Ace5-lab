@@ -18,6 +18,11 @@ mkdir -p out/ci/artifacts local/ci/tests
 [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ] || {
   echo 'This workflow requires a Linux ARM64 runner' >&2; exit 1;
 }
+# GT5 Pro port: select kernel/loader board identity without touching giulia default.
+if [ "${HACKIOS_DEVICE:-}" = "pineapple" ]; then
+  export DEVICE_MACRO=-DHACKIOS_PINEAPPLE=1
+fi
+
 case "${1:-}" in
   tests)
     python3 scripts/check-public-source.py

@@ -21,6 +21,7 @@ jobs:
       JOBS: '2'
       XNU_CC: /usr/bin/clang-18
       XNU_CXX: /usr/bin/clang++-18
+      HACKIOS_DEVICE: pineapple
     defaults:
       run:
         shell: bash

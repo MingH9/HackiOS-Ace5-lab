@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 STAGE=${1:-diagnostic}
+# Device identity: default giulia (upstream). Set HACKIOS_DEVICE=pineapple for GT5 Pro.
+DEVICE_MACRO=${DEVICE_MACRO:--DHACKIOS_GIULIA=1}
 case "$STAGE" in
   diagnostic) OUT=out/giulia; DEFINES=(-DHACKIOS_DIAGNOSTIC=1) ;;
   kernel) OUT=out/giulia-kernel; DEFINES=() ;;
@@ -10,7 +12,7 @@ esac
 mkdir -p "$OUT"
 "${CC:-clang}" --target=aarch64-unknown-windows -ffreestanding -fno-builtin \
   -fno-stack-protector -fshort-wchar -mgeneral-regs-only -O1 -Wall -Wextra \
-  -Wno-unused-parameter -DHACKIOS_GIULIA=1 ${DEFINES[@]+"${DEFINES[@]}"} \
+  -Wno-unused-parameter ${DEVICE_MACRO} ${DEFINES[@]+"${DEFINES[@]}"} \
   -DHACKIOS_STORAGE_WRITES=0 -DPAYLOAD_BASE=0xA8000000ULL \
   -c xnuloader/loader.c -o "$OUT/loader.obj"
 "${LLD_LINK:-lld-link}" /subsystem:efi_application /entry:efi_main /nodefaultlib \

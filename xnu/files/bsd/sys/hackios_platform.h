@@ -13,6 +13,7 @@ enum hackios_platform {
 	HACKIOS_PLATFORM_UNKNOWN,
 	HACKIOS_PLATFORM_REDWOOD,
 	HACKIOS_PLATFORM_GIULIA,
+	HACKIOS_PLATFORM_PINEAPPLE,
 	HACKIOS_PLATFORM_QEMU_VIRT
 };
 
@@ -33,6 +34,9 @@ hackios_platform(void)
 	}
 	if (size == sizeof("giulia") && memcmp(prop, "giulia", sizeof("giulia")) == 0) {
 		return HACKIOS_PLATFORM_GIULIA;
+	}
+	if (size == sizeof("pineapple") && memcmp(prop, "pineapple", sizeof("pineapple")) == 0) {
+		return HACKIOS_PLATFORM_PINEAPPLE;
 	}
 	if (size == sizeof("qemu-virt") && memcmp(prop, "qemu-virt", sizeof("qemu-virt")) == 0) {
 		return HACKIOS_PLATFORM_QEMU_VIRT;
