@@ -4269,20 +4269,6 @@ fb_command(char *cmd)
 			}
 			download_to_ramdisk = 1;
 			fb_reply("OKAY", "");
-		} else if (str_eq(cmd, "oem unixnu")) {
-			struct payload_info pi;
-			uint64_t out_size = 0;
-			parse_payload(&pi, 0);
-			log_len = 0;
-			if (!choose_window(&pi) || win_size <= RESIDENT_RD_OFFSET + RESIDENT_RD_RESERVE) {
-				fb_reply("FAIL", "no memory window");
-				return;
-			}
-			uint8_t *dest = (uint8_t *)(win_base + RESIDENT_RD_OFFSET);
-			uint64_t cap = win_size - RESIDENT_RD_OFFSET - RESIDENT_RD_RESERVE;
-			int ok = load_unixnu_resident(dest, cap, &out_size);
-			compose_logs(NULL, 0);
-			fb_reply(ok ? "OKAY" : "FAIL", ok ? "system.apfs loaded from unixnu" : "unixnu load failed");
 		} else if (starts_with(cmd, "download:")) {
 			uint64_t total = parse_number(cmd + 9, 16), got = 0;
 			uint64_t limit = PAYLOAD_MAX_SIZE - 0x100000;
