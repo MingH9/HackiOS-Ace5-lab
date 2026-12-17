@@ -2,6 +2,12 @@
  * OnePlus Ace 5 (giulia / SM8650) physical buttons driver.
  * Explicit ace5_buttons=1 opt-in, strictly gated to HACKIOS_PLATFORM_GIULIA.
  *
+ * GT5 Pro (pineapple / SM8650) port: the SPMI v7 arbiter, PON PPID 0x013
+ * (pwrkey irq7 / resin irq6) and PM8550 GPIO6 (PPID 0x18d) are identical in
+ * the pineapple device tree, verified from rmx3888.dtb (spmi@c42d000:
+ * core=0xc400000, obsrw=0xc440000). The GIULIA path and its opt-in are left
+ * byte-for-byte unchanged; pineapple uses its own pineapple_buttons=1 opt-in.
+ *
  * Reads PON (power, volume up) and PMIC GPIO6 (volume down) via SPMI v7
  * observer channels only (no PMIC writes) and posts REDWOOD_BUTTON_DOWN/UP
  * records to /dev/redwood-touch -> userland inject.c HID bridge.
@@ -195,12 +201,23 @@ giulia_buttons_init(void)
 	uint32_t enabled = 0;
 	thread_t thread;
 	unsigned expected = GBTN_PHASE_IDLE;
+	enum hackios_platform platform = hackios_platform();
 
-	if (!PE_parse_boot_argn("ace5_buttons", &enabled, sizeof(enabled)) || enabled != 1) {
-		return;
-	}
-	if (hackios_platform() != HACKIOS_PLATFORM_GIULIA) {
-		printf("giulia-buttons: refusing Ace 5 button probe on this platform\n");
+	/* GIULIA keeps its original opt-in and behaviour untouched. */
+	if (platform == HACKIOS_PLATFORM_GIULIA) {
+		if (!PE_parse_boot_argn("ace5_buttons", &enabled, sizeof(enabled)) || enabled != 1) {
+			return;
+		}
+	} else if (platform == HACKIOS_PLATFORM_PINEAPPLE) {
+		/* GT5 Pro: separate opt-in so ace5_buttons cannot enable it by accident.
+		 * SPMI/PON/GPIO addresses are identical (verified from rmx3888.dtb). */
+		if (!PE_parse_boot_argn("pineapple_buttons", &enabled, sizeof(enabled)) || enabled != 1) {
+			return;
+		}
+		printf("giulia-buttons: pineapple opt-in; SPMI core=%#x observer=%#x (from DT)\n",
+		    GBTN_SPMI_CORE_PA, GBTN_SPMI_OBSERVER_PA);
+	} else {
+		printf("giulia-buttons: refusing button probe on this platform\n");
 		return;
 	}
 	if (!__atomic_compare_exchange_n(&gbtn_phase, &expected, GBTN_PHASE_RUN, false,
