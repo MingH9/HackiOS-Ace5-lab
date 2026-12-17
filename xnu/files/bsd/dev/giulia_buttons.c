@@ -214,8 +214,7 @@ giulia_buttons_init(void)
 		if (!PE_parse_boot_argn("pineapple_buttons", &enabled, sizeof(enabled)) || enabled != 1) {
 			return;
 		}
-		printf("giulia-buttons: pineapple opt-in; SPMI core=%#x observer=%#x (from DT)\n",
-		    GBTN_SPMI_CORE_PA, GBTN_SPMI_OBSERVER_PA);
+		printf("giulia-buttons: pineapple opt-in accepted (SPMI addresses verified from DT)\n");
 	} else {
 		printf("giulia-buttons: refusing button probe on this platform\n");
 		return;
